@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#0B0F17">
+<meta name="color-scheme" content="dark">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Leonida">
+<meta name="description" content="Offline GTA 6 Leonida map: collectibles, secrets and your own spots.">
+<title>Leonida Map</title>
+<meta name="claude:search" content="An offline companion map for GTA 6's state of Leonida. You load your own copy of the official map, then browse category pins for collectibles, secrets, vehicles and activities, mark spots found, add notes and your own pins, and track progress per category. A dark, phone-first interface with a search bar, colored category icons and slide-up cards. Also known as a collectibles map, interactive game map or completion tracker.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="stylesheet" href="vendor/leaflet.css">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body class="nomap">
+<div id="map" aria-label="Map"></div>
+
+<div id="topbar">
+  <label class="search glass">
+    <span class="ico" data-icon="search"></span>
+    <input id="q" type="search" placeholder="Search spots, codes, places" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
+    <button id="q-clear" class="icon-btn" aria-label="Clear search" hidden><span data-icon="x"></span></button>
+  </label>
+</div>
+<div id="results" class="glass" hidden></div>
+<button id="nomap-banner" class="glass" hidden><span data-icon="image"></span><span>Add the map (2 taps)</span></button>
+
+<button id="status" class="glass" aria-label="Progress">
+  <span class="ring"><i id="status-ring"></i></span>
+  <span><b id="status-found">0</b><span class="muted"> / <span id="status-total">0</span> found</span></span>
+</button>
+
+<div id="fabs">
+  <button id="btn-add" class="fab" aria-label="Add a pin"><span data-icon="plus"></span></button>
+  <button id="btn-cats" class="fab primary" aria-label="Categories"><span data-icon="layers"></span></button>
+</div>
+
+<div id="crosshair" hidden><span data-icon="crosshair"></span></div>
+<div id="modebar" class="glass" hidden>
+  <p id="modebar-text"></p>
+  <div class="row">
+    <button id="mode-cancel" class="btn ghost">Cancel</button>
+    <button id="mode-ok" class="btn primary">Done</button>
+  </div>
+</div>
+
+<section id="card" class="sheet" hidden aria-live="polite">
+  <div class="grab"></div>
+  <div class="card-head">
+    <div id="card-badge" class="badge"></div>
+    <div class="grow">
+      <div id="card-cat" class="eyebrow"></div>
+      <h2 id="card-title"></h2>
+    </div>
+    <button id="card-close" class="icon-btn" aria-label="Close"><span data-icon="x"></span></button>
+  </div>
+  <div id="card-chips" class="chips"></div>
+  <p id="card-desc"></p>
+  <p id="card-area" class="area"></p>
+  <div id="card-note-wrap" hidden><textarea id="card-note" rows="3" placeholder="Your note (saved on this phone)"></textarea></div>
+  <div class="actions">
+    <button id="act-found" class="btn big"><span data-icon="check"></span><span class="lbl">Mark found</span></button>
+    <button id="act-note" class="btn" aria-label="Note"><span data-icon="pencil"></span></button>
+    <button id="act-move" class="btn" aria-label="Move pin"><span data-icon="move"></span></button>
+    <button id="act-more" class="btn" aria-label="More">•••</button>
+  </div>
+  <div id="card-more" class="more" hidden>
+    <button id="act-copy" class="btn ghost"><span data-icon="copy"></span>Copy text</button>
+    <button id="act-reset" class="btn ghost"><span data-icon="rotate-ccw"></span>Undo my move</button>
+    <button id="act-edit" class="btn ghost"><span data-icon="pencil"></span>Edit pin</button>
+    <button id="act-delete" class="btn ghost danger"><span data-icon="trash-2"></span>Delete pin</button>
+  </div>
+  <p id="card-src" class="fine"></p>
+</section>
+
+<section id="drawer" class="sheet tall" hidden>
+  <div class="grab"></div>
+  <div class="drawer-head">
+    <div>
+      <div class="eyebrow">Your progress</div>
+      <div class="big-num"><span id="d-found">0</span><span class="of"> / <span id="d-mapped">0</span> found</span></div>
+    </div>
+    <button id="drawer-close" class="icon-btn" aria-label="Close"><span data-icon="x"></span></button>
+  </div>
+  <div class="bar"><i id="d-bar"></i></div>
+  <div class="toolbar">
+    <button id="t-all" class="chip">Show all</button>
+    <button id="t-none" class="chip">Hide all</button>
+    <button id="t-hidefound" class="chip toggle">Hide found</button>
+    <button id="t-new" class="chip toggle" hidden>New this week</button>
+    <button id="t-empty" class="chip toggle">Show empty</button>
+  </div>
+  <div id="cat-list"></div>
+  <div class="settings">
+    <h3>Map &amp; data</h3>
+    <div class="set-row"><div><b>Map image</b><span id="s-map">Not loaded</span></div><div class="row"><button id="s-map-remove" class="btn" hidden>Remove</button><button id="s-map-btn" class="btn">Load</button></div></div>
+    <div class="set-row"><div><b>Line up pins</b><span id="s-align-text">Use if pins look shifted on your map</span></div><button id="s-align" class="btn">Align</button></div>
+    <div class="set-row"><div><b>Backup</b><span>Found spots, notes, your pins and moves</span></div><div class="row"><button id="s-export" class="btn">Export</button><button id="s-import" class="btn">Import</button></div></div>
+    <div class="set-row"><div><b>Spots data</b><span id="s-data">–</span></div><button id="s-update" class="btn">Check</button></div>
+    <p id="preview-note" class="fine" hidden><b>Preview:</b> this copy runs inside Claude, so offline mode and backup downloads are off here. They work once the app is on its own link and added to your Home Screen.</p>
+    <p class="fine">Everything you mark stays on this phone. New spots arrive with the weekly update whenever you're online. Moved a pin or added your own? Export a backup and send it over so it can go into the next update.</p>
+    <p id="s-build" class="fine"></p>
+    <p class="fine">Map artwork: your own copy of Rockstar Games' official Leonida map, stored only on this device. Spot write-ups come from your list and public guides. Icons: Lucide (ISC). Map engine: Leaflet (BSD-2). Fan-made and unofficial; not affiliated with Rockstar Games.</p>
+  </div>
+</section>
+
+<section id="form" class="sheet" hidden>
+  <div class="grab"></div>
+  <div class="card-head"><h2 id="form-title" class="grow">New pin</h2><button id="f-close" class="icon-btn" aria-label="Close"><span data-icon="x"></span></button></div>
+  <label class="field"><span>Category</span><select id="f-cat"></select></label>
+  <label class="field"><span>Name</span><input id="f-name" maxlength="90" placeholder="What's here?"></label>
+  <label class="field"><span>Details</span><textarea id="f-desc" rows="3" placeholder="Codes, how to get it, anything useful"></textarea></label>
+  <div class="actions"><button id="f-cancel" class="btn ghost">Cancel</button><button id="f-save" class="btn primary big">Save pin</button></div>
+</section>
+
+<div id="welcome" class="overlay" hidden>
+  <div class="panel">
+    <div class="logo"><span data-icon="map-pin"></span></div>
+    <h1>Leonida Map</h1>
+    <p>Your offline GTA 6 map. Load Rockstar's free official map once and it stays on this phone, even with no signal.</p>
+    <div class="step">
+      <span class="num">1</span>
+      <div class="grow">
+        <b class="ttl">Get the map from Rockstar</b>
+        <span class="hint">On that page tap <b>Leonida Map &amp; Cover Art Poster</b>, then <b>View Options</b>, then <b>Leonida Map – Printable</b>.</span>
+        <a id="w-get" class="btn" href="https://www.rockstargames.com/VI/downloads/artwork-wallpapers" target="_blank" rel="noopener"><span data-icon="download"></span>Open Rockstar's page</a>
+      </div>
+    </div>
+    <div class="step">
+      <span class="num">2</span>
+      <div class="grow">
+        <b class="ttl">Load it here</b>
+        <span class="hint">Tap the button, then <b>Choose File</b> and pick the download from <b>Downloads</b>. The .zip works as it is, no unzipping.</span>
+        <button id="w-load" class="btn primary"><span data-icon="image"></span>Load the map</button>
+      </div>
+    </div>
+    <button id="w-skip" class="btn ghost">Explore without the map</button>
+    <p id="w-install" class="fine" hidden>Tip: tap <b>Share</b>, then <b>Add to Home Screen</b> to install it like an app.</p>
+  </div>
+</div>
+
+<div id="progress" class="overlay" hidden>
+  <div class="panel small">
+    <h3 id="p-title">Preparing your map…</h3>
+    <div class="bar"><i id="p-bar"></i></div>
+    <p id="p-text" class="fine">This happens once. Keep the app open.</p>
+  </div>
+</div>
+
+<div id="toast" role="status" hidden><span id="toast-text"></span><button id="toast-btn" class="btn ghost" hidden></button></div>
+
+<input type="file" id="file-map" accept="image/*,.zip,application/zip,application/x-zip-compressed" hidden>
+<input type="file" id="file-backup" accept=".json,application/json" hidden>
+
+<script src="vendor/leaflet.js"></script>
+<script src="icons.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

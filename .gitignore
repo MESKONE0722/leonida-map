@@ -1,0 +1,11 @@
+# Never commit the map image or other Rockstar artwork: players load their own copy on the phone.
+*.jpg
+*.jpeg
+*.zip
+*.tif
+*.tiff
+*.pdf
+# scratch files from updates
+new*.json
+*.tmp
+__pycache__/
