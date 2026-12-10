@@ -6,7 +6,7 @@ const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const TILE = 512;
-const BUILD = '2026-12-10-9';
+const BUILD = '2026-12-10-11';
 const VIRTUAL_W = 3684, VIRTUAL_H = 5145;          // stand-in space when no map image is loaded (same shape as the reference map)
 const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
@@ -89,6 +89,7 @@ function allLocs() { return [...S.locs.values(), ...S.mypins.map(p => ({ ...p, m
 function getLoc(id) { return S.locs.get(id) || (() => { const p = S.mypins.find(x => x.id === id); return p ? { ...p, mine: true } : null; })(); }
 function catOf(loc) { return S.cats.get(loc.cat) || S.cats.get('mine'); }
 function groupOf(cat) { return S.groups.get(cat.group) || S.groups.get('mine'); }
+function tint(cat) { const g = groupOf(cat); return `--c:${cat.color || g.color};--g:${cat.ink || g.ink}`; }   // each category has its own color, like a map legend
 
 /* ---------------- map ---------------- */
 let map, tileLayer, labelLayer, frameLayer, W = VIRTUAL_W, H = VIRTUAL_H, MAXZ = 4;
@@ -98,7 +99,7 @@ let tilesShown = 0;
 const IDBTiles = L.GridLayer.extend({
   createTile(coords, done) {
     const tile = document.createElement('div');           // a missing piece stays empty instead of showing a broken image
-    tileGet(`${coords.z}/${coords.x}/${coords.y}`).then(blob => {
+    tileGet(`${coords.z + (this.options.levelShift || 0)}/${coords.x}/${coords.y}`).then(blob => {
       if (!blob) { done(null, tile); return; }
       const img = new Image(); img.alt = ''; img.decoding = 'async';
       img.style.cssText = 'width:100%;height:100%;display:block';
@@ -108,6 +109,11 @@ const IDBTiles = L.GridLayer.extend({
       img.src = url;
     }).catch(() => done(null, tile));
     return tile;
+  },
+  _initTile(tile) {
+    L.GridLayer.prototype._initTile.call(this, tile);
+    const s = this.getTileSize();                          // overlap neighbours by 1px so no thin lines show between pieces
+    tile.style.width = (s.x + 1) + 'px'; tile.style.height = (s.y + 1) + 'px';
   }
 });
 
@@ -130,7 +136,7 @@ function setupMap() {
   W = meta ? meta.W : VIRTUAL_W; H = meta ? meta.H : VIRTUAL_H;
   MAXZ = Math.max(0, Math.ceil(Math.log2(Math.max(W, H) / TILE)));
   if (!map) {
-    map = L.map('map', { crs: L.CRS.Simple, zoomControl: false, attributionControl: false, zoomSnap: 0.25, zoomDelta: 0.5,
+    map = L.map('map', { crs: L.CRS.Simple, zoomControl: false, attributionControl: false, zoomSnap: 0, zoomDelta: 1,
       wheelPxPerZoomLevel: 110, bounceAtZoomLimits: false, maxBoundsViscosity: 0.85, inertiaDeceleration: 2600 });
     map.on('zoomend', onZoom);
     map.on('moveend', renderMarkers);
@@ -144,7 +150,9 @@ function setupMap() {
   document.body.classList.toggle('nomap', !meta);
   $('#nomap-banner').hidden = !!meta;
   if (meta) {
-    tileLayer = new IDBTiles({ tileSize: TILE, bounds, minNativeZoom: 0, maxNativeZoom: MAXZ, minZoom: -10, maxZoom: 30, noWrap: true, keepBuffer: 4 });
+    const hi = (window.devicePixelRatio || 1) > 1.25 ? 1 : 0;   // high-density screen: use the next level up, shown at half size
+    tileLayer = new IDBTiles({ tileSize: TILE >> hi, levelShift: hi, bounds, minNativeZoom: -hi, maxNativeZoom: MAXZ - hi,
+      minZoom: -10, maxZoom: 30, noWrap: true, keepBuffer: 4 });
     tileLayer.addTo(map);
   } else {
     frameLayer = L.rectangle(bounds, { color: '#3B4A63', weight: 1, dashArray: '6 6', fill: false, interactive: false }).addTo(map);
@@ -152,7 +160,7 @@ function setupMap() {
       icon: L.divIcon({ className: '', iconSize: [0, 0], html: `<div class="plabel r${p.rank}">${esc(p.name)}</div>` }) }))).addTo(map);
   }
   map.setMaxBounds(bounds.pad(0.25));
-  map.setMinZoom(-10); map.setMaxZoom(MAXZ + 2.5);
+  map.setMinZoom(-10); map.setMaxZoom(MAXZ + 1.25);
   const fit = map.getBoundsZoom(bounds, false);
   map.setMinZoom(fit - 0.25);
   map.fitBounds(bounds, { animate: false });
@@ -186,7 +194,7 @@ function pinHTML(loc) {
   if (S.found[loc.id]) cls.push('found');
   if (S.newIds.has(loc.id)) cls.push('new');
   if (S.selected === loc.id) cls.push('sel');
-  return `<div class="${cls.join(' ')}" style="--c:${g.color};--g:${g.ink}" data-id="${esc(loc.id)}">${glyph(cat.icon)}${S.found[loc.id] ? `<i class="tick">${glyph('check')}</i>` : ''}</div>`;
+  return `<div class="${cls.join(' ')}" style="${tint(cat)}" data-id="${esc(loc.id)}">${glyph(cat.icon)}${S.found[loc.id] ? `<i class="tick">${glyph('check')}</i>` : ''}</div>`;
 }
 function makeIcon(loc) { return L.divIcon({ className: 'pinwrap', html: pinHTML(loc), iconSize: [0, 0], iconAnchor: [0, 0] }); }
 
@@ -283,10 +291,10 @@ function renderDrawer() {
       const n = per.get(c.id) || { mapped: 0, found: 0 };
       if (!n.mapped && !S.settings.showEmpty && c.id !== 'mine') return '';
       const off = S.hidden.has(c.id);
-      const tot = c.total ? ` · ${c.total} in game` : '';
-      const ct = n.mapped ? `${n.found}/${n.mapped} found${tot}` : `none mapped yet${tot}`;
+      const tot = c.total ? ` <span>· ${c.total} in game</span>` : '';   // the space between the parts is where it may wrap
+      const ct = `<span>${n.mapped ? `${n.found}/${n.mapped} found` : 'none mapped yet'}</span>${tot}`;   // wraps only between the two parts
       return `<button class="cat${off ? ' off' : ''}${n.mapped ? '' : ' empty'}" data-cat="${c.id}" title="${esc(c.note || '')}">
-        <span class="badge sm" style="--c:${g.color};--g:${g.ink}">${glyph(c.icon)}</span>
+        <span class="badge sm" style="${tint(c)}">${glyph(c.icon)}</span>
         <span class="grow"><span class="nm">${esc(c.name)}</span><span class="ct">${ct}</span></span></button>`;
     }).join('');
     if (!rows.trim()) continue;
@@ -323,7 +331,7 @@ function openCard(id) {
   if (prev && prev !== id) refreshMarker(prev);
   closeDrawer(); closeResults(); $('#form').hidden = true;
   const cat = catOf(loc), g = groupOf(cat);
-  const badge = $('#card-badge'); badge.style.setProperty('--c', g.color); badge.style.setProperty('--g', g.ink); badge.innerHTML = glyph(cat.icon);
+  const badge = $('#card-badge'); badge.style.setProperty('--c', cat.color || g.color); badge.style.setProperty('--g', cat.ink || g.ink); badge.innerHTML = glyph(cat.icon);
   $('#card-cat').textContent = `${cat.name} · ${g.name}`;
   $('#card-title').textContent = loc.title || 'Untitled pin';
   $('#card-desc').textContent = loc.desc || '';
@@ -508,11 +516,11 @@ function doSearch() {
   const locs = allLocs().filter(l => hit(`${l.title} ${l.desc || ''} ${l.area || ''} ${catOf(l).name} ${S.notes[l.id] || ''}`.toLowerCase())).slice(0, 40);
   let html = '';
   if (cats.length) html += '<div class="res-h">Categories</div>' + cats.map(c => { const g = S.groups.get(c.group);
-    return `<button class="res" data-cat-solo="${c.id}"><span class="badge sm" style="--c:${g.color};--g:${g.ink}">${glyph(c.icon)}</span><span class="grow"><div class="t">${esc(c.name)}</div><div class="s">Show only these${c.total ? ` · ${c.total} in game` : ''}</div></span></button>`; }).join('');
+    return `<button class="res" data-cat-solo="${c.id}"><span class="badge sm" style="${tint(c)}">${glyph(c.icon)}</span><span class="grow"><div class="t">${esc(c.name)}</div><div class="s">Show only these${c.total ? ` · ${c.total} in game` : ''}</div></span></button>`; }).join('');
   if (places.length) html += '<div class="res-h">Places</div>' + places.map(p =>
     `<button class="res" data-place="${esc(p.name)}"><span class="badge sm place">${glyph('map')}</span><span class="grow"><div class="t">${esc(p.name)}</div><div class="s">Jump to this area</div></span></button>`).join('');
   if (locs.length) html += '<div class="res-h">Spots</div>' + locs.map(l => { const c = catOf(l), g = groupOf(c);
-    return `<button class="res" data-loc="${esc(l.id)}"><span class="badge sm" style="--c:${g.color};--g:${g.ink}">${glyph(c.icon)}</span><span class="grow"><div class="t">${esc(l.title)}${S.found[l.id] ? ' ✓' : ''}</div><div class="s">${esc(l.area || c.name)}</div></span></button>`; }).join('');
+    return `<button class="res" data-loc="${esc(l.id)}"><span class="badge sm" style="${tint(c)}">${glyph(c.icon)}</span><span class="grow"><div class="t">${esc(l.title)}${S.found[l.id] ? ' ✓' : ''}</div><div class="s">${esc(l.area || c.name)}</div></span></button>`; }).join('');
   $('#results').innerHTML = html || '<div class="res-empty">Nothing matches yet.</div>';
   $('#results').hidden = false;
 }
@@ -520,9 +528,11 @@ function closeResults() { $('#results').hidden = true; }
 function flyToLoc(id) {
   const loc = getLoc(id); if (!loc) return;
   if (S.hidden.has(loc.cat)) { S.hidden.delete(loc.cat); save.hidden(); }
-  const ll = uvToLatLng(...locUV(loc));
-  map.setView(ll, Math.max(map.getZoom(), MAXZ - 1), { animate: true });
-  setTimeout(() => openCard(id), 280);
+  const ll = uvToLatLng(...locUV(loc)), z = Math.max(map.getZoom(), MAXZ - 0.75);
+  let opened = false; const open = () => { if (!opened) { opened = true; openCard(id); } };
+  map.once('moveend', open); setTimeout(open, 1400);
+  if (map.getCenter().distanceTo(ll) < 1e-9 && Math.abs(map.getZoom() - z) < 0.01) open();
+  else map.flyTo(ll, z, { duration: 0.8 });
 }
 
 /* ---------------- map image import ---------------- */
@@ -613,7 +623,7 @@ async function importMap(file) {
   catch (e) { $('#progress').hidden = true; URL.revokeObjectURL(url); toast("Couldn't open that image. Try the regular screen version of the map."); return; }
   const framed = detectFrame(img);
   let crop = framed || { x: 0, y: 0, w: img.naturalWidth, h: img.naturalHeight }, base = img;
-  const CAP = inFrame ? 4096 : 0;                         // previews inside Claude get little storage: keep a lighter copy there
+  const CAP = inFrame ? 8192 : 0;                         // previews inside Claude: full detail for Rockstar's printable map, shrink anything bigger
   if (CAP && Math.max(crop.w, crop.h) > CAP) {
     const k = CAP / Math.max(crop.w, crop.h), cv = document.createElement('canvas');
     cv.width = Math.round(crop.w * k); cv.height = Math.round(crop.h * k);
@@ -648,7 +658,7 @@ async function importMap(file) {
         const w = Math.min(TILE, sw - tx * TILE), h = Math.min(TILE, sh - ty * TILE);
         const ox = src === base ? crop.x : 0, oy = src === base ? crop.y : 0;
         tx2.drawImage(src, ox + tx * TILE, oy + ty * TILE, w, h, 0, 0, w, h);
-        const blob = await new Promise(r => tc.toBlob(r, 'image/jpeg', 0.86));
+        const blob = await new Promise(r => tc.toBlob(r, 'image/jpeg', 0.9));
         batch.push([`${z}/${tx}/${ty}`, blob]);
         done++;
         if (batch.length >= 12) { await tilesPut(batch.splice(0)); prog('Preparing your map…', done / total, `${Math.round(done / total * 100)}% · this happens once`); }

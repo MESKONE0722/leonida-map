@@ -23,6 +23,8 @@ This is how the daily update adds newly found GTA 6 spots to the app. The app pi
 ## Rules
 
 - Never copy MapGenie's (or any other interactive map's) location data, write-ups or icons.
+- Each category has its own `color` and `ink` in `data/locations.json`, and an `icon` from `icons.js` (Lucide, ISC).
+  If a category is ever added, give it a color no other category with pins already uses.
 - Don't lift one guide's whole list wholesale. Add spots you can describe in your own words,
   preferably backed by more than one source.
 - Never add the map image (or any Rockstar artwork) to this repo. Each player loads their own copy

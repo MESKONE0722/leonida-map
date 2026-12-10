@@ -98,7 +98,8 @@ def main():
                 if f.get(k):
                     l[k] = f[k]
             if 'u' in f and 'v' in f:
-                l['u'], l['v'], l['approx'] = round(float(f['u']), 5), round(float(f['v']), 5), False
+                l['u'], l['v'] = round(float(f['u']), 5), round(float(f['v']), 5)
+                l['approx'] = bool(f.get('approx', False))   # a confirmed spot is exact; a guide-based fix stays a best guess
             fixed.append(l['title'])
 
     if a.backup:
