@@ -15,7 +15,8 @@ NEW.json looks like:
 - Position: give "u" and "v" (0..1 across and down the map), or a "place" from the places list
   in data/locations.json plus optional "dx"/"dy" offsets. Spots placed from a written description
   stay approx=true until someone confirms the exact spot.
-- "fixes" correct the position or text of existing spots (by id); a fixed position is no longer approx.
+- "fixes" correct the position or text of existing spots (by id); a fixed position counts as exact
+  unless the fix also says "approx": true.
 - --backup merges a backup exported from the app: pins the player moved become the new positions,
   and pins they added become spots from their own list.
 """
