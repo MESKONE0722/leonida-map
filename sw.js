@@ -1,5 +1,5 @@
 /* Offline support: app files come from the cache; the spots file is fetched fresh when online and cached for offline use. */
-const VERSION = '2026-12-10-11';
+const VERSION = '2026-12-10-12';
 const SHELL = 'shell-' + VERSION;
 const DATA = 'data-v1';
 const FILES = ['./', 'index.html', 'styles.css', 'app.js', 'icons.js', 'vendor/leaflet.js', 'vendor/leaflet.css',

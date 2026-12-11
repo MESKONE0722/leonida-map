@@ -6,7 +6,7 @@ const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const TILE = 512;
-const BUILD = '2026-12-10-11';
+const BUILD = '2026-12-10-12';
 const VIRTUAL_W = 3684, VIRTUAL_H = 5145;          // stand-in space when no map image is loaded (same shape as the reference map)
 const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
@@ -351,7 +351,7 @@ function openCard(id) {
   $('#card-more').hidden = true;
   $('#act-reset').hidden = !S.overrides[id];
   $('#act-edit').hidden = $('#act-delete').hidden = !loc.mine;
-  const src = loc.mine ? 'Added by you' : loc.src === 'Your list' ? 'From your original list' :
+  const src = loc.mine ? 'Added by you' : loc.src === 'Your list' ? `From your list${loc.approx ? '. Placed by area; drag it with Move if it is off.' : ''}` :
     `Source: ${loc.src || 'public guides'}${loc.approx ? '. Placed from a written description; drag it with Move if it is off.' : ''}`;
   $('#card-src').textContent = src;
   $('#card').hidden = false;
