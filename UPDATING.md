@@ -29,9 +29,10 @@ This is how the daily update adds newly found GTA 6 spots to the app. The app pi
 
 ## The player's lists
 
-The player may upload a missing-spots list (a `.md` file such as `missing-spots-2026-12-11.md`)
-to `lists/`. Entries look like `### 156. Title`, followed by `- Region:`, `- Coords: x 65, y 53`, `- Category:` and
-`- Note:` lines. Lists are cumulative, so most entries repeat from earlier days. To merge one:
+The player may upload a missing-spots list (a `.md` or `.pdf` file such as `missing-spots-2026-12-11.pdf`)
+to `lists/`. Entries look like `156. Title`, followed by `Region:`, `Coords: x 65, y 53`, `Category:` and `Note:`
+lines; addenda at the end add newer entries. For a PDF, `pdftotext -layout` gives the text. Lists are cumulative,
+so most entries repeat from earlier days. To merge one:
 
 1. Convert the coordinates. They're percentages of the whole printable sheet, border included:
    `u = (x/100 - 0.033) / 0.934` and `v = (y/100 - 0.025) / 0.95`. The file may say `u = x/100`; that's off by up to 0.03.
@@ -47,6 +48,8 @@ to `lists/`. Entries look like `### 156. Title`, followed by `- Region:`, `- Coo
    any references to the list's own pin numbers. If a converted position is far from the area the entry names,
    or lands in a lake or the sea, place it in the named area instead.
 5. Add them with `src: "Your list"` and `approx: true`. Leave out anything the list says came from map data.
+   Never copy personal details into the repo: no names, account names or social handles, whether the player's or
+   those of people whose posts a list cites. Rewrite those parts of a note, and keep them out of commit messages too.
 6. Move the merged file to `lists/merged/`, and commit it with the data as
    `Add N spots from the player's list YYYY-MM-DD`, separately from the daily update commit.
 
