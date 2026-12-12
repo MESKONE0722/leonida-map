@@ -16,15 +16,41 @@ This is how the daily update adds newly found GTA 6 spots to the app. The app pi
    guides where you can, and spread a batch over several guides so no single guide's list is copied.
    For cards, put the tier in the title (for example `Leroy Rook card, Bronze (Vice City Narcos)`)
    so a later tier of the same card isn't skipped as a duplicate.
-3. For each spot, write a short description **in your own words**: where it is and what to do,
+3. If `lists/` holds a list from the player, merge it too (see **The player's lists** below).
+4. For each spot, write a short description **in your own words**: where it is and what to do,
    plus any code. Put the site names you used in `src`.
-4. Place it with `place` (a name from the places list in `data/locations.json`) plus small `dx`/`dy`
+5. Place it with `place` (a name from the places list in `data/locations.json`) plus small `dx`/`dy`
    offsets, or exact `u`/`v` if a source gives map coordinates. Leave `approx` true unless the exact
    spot is confirmed.
-5. Put them in a temporary JSON file shaped as `tools/add_spots.py` describes, then run
+6. Put them in a temporary JSON file shaped as `tools/add_spots.py` describes, then run
    `python3 tools/add_spots.py new.json`. It skips duplicates and bumps the version. Don't commit the temporary file.
-6. If anything was added: commit `data/locations.json` with a message like
+7. If anything was added: commit `data/locations.json` with a message like
    `Daily update 2026-12-11: 6 new spots`, then push to `main`.
+
+## The player's lists
+
+The player may upload a missing-spots list (a `.md` file such as `missing-spots-2026-12-11.md`)
+to `lists/`. Entries look like `### 156. Title`, followed by `- Region:`, `- Coords: x 65, y 53`, `- Category:` and
+`- Note:` lines. Lists are cumulative, so most entries repeat from earlier days. To merge one:
+
+1. Convert the coordinates. They're percentages of the whole printable sheet, border included:
+   `u = (x/100 - 0.033) / 0.934` and `v = (y/100 - 0.025) / 0.95`. The file may say `u = x/100`; that's off by up to 0.03.
+2. Match entries to the map by name, not by distance. Skip anything already on the map in any category.
+   If a guide-based spot is the same thing, merge the list's details into it rather than adding a second pin.
+3. Pick the category from the list's section. Vehicles go to `freecars` (`standout` for Standout variants).
+   Secrets go to `mysteries` (stops on the Russo bunker trail to `bunkers`). Clothing and most Shops & Services go to
+   `shops`, except gun stores (`gunstores`), mod shops (`modshops`), gyms (`gyms`), payday loans (`payday`) and
+   fences (`fences`). Garages go to `safehouses`, WAiNK Curiosities to `wainks`, 1010 murals to `murals`,
+   Masks to `outfits`, Credit to `creditcheck` and Heist to `heists`. Activities & Venues go to `races`, `drones`
+   or `side` when they're one of those, otherwise to `shops`. Everything else goes to the category with the same name.
+4. Use the note as the description. Drop the "district-level; exact spot needs in-game GPS" boilerplate and
+   any references to the list's own pin numbers. If a converted position is far from the area the entry names,
+   or lands in a lake or the sea, place it in the named area instead.
+5. Add them with `src: "Your list"` and `approx: true`. Leave out anything the list says came from map data.
+6. Move the merged file to `lists/merged/`, and commit it with the data as
+   `Add N spots from the player's list YYYY-MM-DD`, separately from the daily update commit.
+
+Spots already on the map stay as they are, unless the list says outright that something about them is wrong.
 
 ## Rules
 
