@@ -5,6 +5,9 @@
 *.tif
 *.tiff
 *.pdf
+# ...but the player's missing-spots lists may be PDFs (see UPDATING.md)
+!lists/*.pdf
+!lists/merged/*.pdf
 # scratch files from updates
 new*.json
 *.tmp

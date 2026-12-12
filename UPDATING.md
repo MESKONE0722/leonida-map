@@ -69,4 +69,5 @@ Spots already on the map stay as they are, unless the list says outright that so
 - Keep the player's own spots (`src: "Your list"` / `"Your pins"`) exactly as they are, unless they send a fix.
 - If the player sends a backup exported from the app, merge it with `--backup` so their moved pins and
   added spots go into the shared data.
-- When the app's code changes (not just the data), bump `VERSION` in `sw.js` so phones fetch the new files.
+- When the app's code changes (not just the data), run `python3 tools/bump_build.py` — it bumps `VERSION` in `sw.js` and `BUILD` in `app.js` together so phones fetch the new files and show an update prompt. Never bump one without the other.
+- Before committing a data change, run `python3 tools/validate.py` and only commit if it passes. The app also validates on the phone and keeps the last good copy if a merge is malformed, but a bad commit still means the update never reaches the player.

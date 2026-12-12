@@ -6,7 +6,7 @@ const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const TILE = 512;
-const BUILD = '2026-12-10-12';
+const BUILD = '2026-12-12-1';
 const VIRTUAL_W = 3684, VIRTUAL_H = 5145;          // stand-in space when no map image is loaded (same shape as the reference map)
 const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
@@ -89,7 +89,8 @@ function allLocs() { return [...S.locs.values(), ...S.mypins.map(p => ({ ...p, m
 function getLoc(id) { return S.locs.get(id) || (() => { const p = S.mypins.find(x => x.id === id); return p ? { ...p, mine: true } : null; })(); }
 function catOf(loc) { return S.cats.get(loc.cat) || S.cats.get('mine'); }
 function groupOf(cat) { return S.groups.get(cat.group) || S.groups.get('mine'); }
-function tint(cat) { const g = groupOf(cat); return `--c:${cat.color || g.color};--g:${cat.ink || g.ink}`; }   // each category has its own color, like a map legend
+const safeColor = c => /^#[0-9a-fA-F]{3,8}$/.test(c || '') ? c : '#888';   // data-file colors go into style attributes: only allow hex
+function tint(cat) { const g = groupOf(cat); return `--c:${safeColor(cat.color || g.color)};--g:${safeColor(cat.ink || g.ink)}`; }   // each category has its own color, like a map legend
 
 /* ---------------- map ---------------- */
 let map, tileLayer, labelLayer, frameLayer, W = VIRTUAL_W, H = VIRTUAL_H, MAXZ = 4;
@@ -243,12 +244,27 @@ function applyData(d) {
   if (map) { if (!S.mapMeta) setupMap(); else rebuildMarkers(); }
   renderDrawer(); updateStatus(); updateDataLine();
 }
+// A malformed daily merge must never brick the app: reject bad data before it is cached or applied,
+// so the last good copy on the phone keeps working. tools/validate.py runs the same checks pre-commit.
+function validData(j) {
+  if (!j || j.app !== 'leonida-map') return false;
+  if (!Array.isArray(j.locations) || !Array.isArray(j.groups) || !Array.isArray(j.categories)) return false;
+  const cats = new Set(j.categories.map(c => c && c.id));
+  const seen = new Set();
+  for (const l of j.locations) {
+    if (!l || typeof l.id !== 'string' || !l.id || seen.has(l.id)) return false;
+    seen.add(l.id);
+    if (!cats.has(l.cat)) return false;
+    if (!Number.isFinite(l.u) || !Number.isFinite(l.v) || l.u < 0 || l.u > 1 || l.v < 0 || l.v > 1) return false;
+  }
+  return true;
+}
 async function fetchData() {
   try {
     const r = await fetch('data/locations.json', { cache: 'no-cache' });
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const j = await r.json();
-    return j && j.app === 'leonida-map' && Array.isArray(j.locations) ? j : null;
+    return validData(j) ? j : null;
   } catch (e) { return null; }
 }
 async function checkForUpdate(manual) {
@@ -293,14 +309,14 @@ function renderDrawer() {
       const off = S.hidden.has(c.id);
       const tot = c.total ? ` <span>· ${c.total} in game</span>` : '';   // the space between the parts is where it may wrap
       const ct = `<span>${n.mapped ? `${n.found}/${n.mapped} found` : 'none mapped yet'}</span>${tot}`;   // wraps only between the two parts
-      return `<button class="cat${off ? ' off' : ''}${n.mapped ? '' : ' empty'}" data-cat="${c.id}" title="${esc(c.note || '')}">
+      return `<button class="cat${off ? ' off' : ''}${n.mapped ? '' : ' empty'}" data-cat="${esc(c.id)}" title="${esc(c.note || '')}">
         <span class="badge sm" style="${tint(c)}">${glyph(c.icon)}</span>
         <span class="grow"><span class="nm">${esc(c.name)}</span><span class="ct">${ct}</span></span></button>`;
     }).join('');
     if (!rows.trim()) continue;
     const gm = cats.reduce((a, c) => a + ((per.get(c.id) || {}).mapped || 0), 0);
-    html += `<div class="grp"><div class="grp-h" style="--c:${g.color}"><span class="dot"></span><b>${esc(g.name)}</b><span class="grp-n">${gm} mapped</span>
-      <button class="chip" data-solo-group="${g.id}">Only</button></div><div class="cats">${rows}</div></div>`;
+    html += `<div class="grp"><div class="grp-h" style="--c:${safeColor(g.color)}"><span class="dot"></span><b>${esc(g.name)}</b><span class="grp-n">${gm} mapped</span>
+      <button class="chip" data-solo-group="${esc(g.id)}">Only</button></div><div class="cats">${rows}</div></div>`;
   }
   $('#cat-list').innerHTML = html;
   syncToggles();
@@ -504,7 +520,7 @@ function alignStep() {
 }
 
 /* ---------------- search ---------------- */
-let searchTimer;
+let searchTimer, noteTimer;
 function doSearch() {
   const q = $('#q').value.trim().toLowerCase();
   $('#q-clear').hidden = !q;
@@ -736,7 +752,7 @@ function wire() {
   $('#card-close').onclick = closeCard;
   $('#act-found').onclick = toggleFound;
   $('#act-note').onclick = () => { $('#card-note-wrap').hidden = false; $('#card-note').focus(); };
-  $('#card-note').oninput = () => { const id = S.selected; if (!id) return; const v = $('#card-note').value; if (v) S.notes[id] = v; else delete S.notes[id]; clearTimeout(searchTimer); searchTimer = setTimeout(save.notes, 400); };
+  $('#card-note').oninput = () => { const id = S.selected; if (!id) return; const v = $('#card-note').value; if (v) S.notes[id] = v; else delete S.notes[id]; clearTimeout(noteTimer); noteTimer = setTimeout(save.notes, 400); };
   $('#act-move').onclick = startMove;
   $('#act-more').onclick = () => { $('#card-more').hidden = !$('#card-more').hidden; };
   $('#act-copy').onclick = async () => { const l = getLoc(S.selected); if (!l) return;
@@ -814,7 +830,7 @@ async function boot() {
   S.found = v.found || {}; S.notes = v.notes || {}; S.mypins = v.mypins || []; S.overrides = v.overrides || {};
   S.hidden = new Set(v.hidden || []); S.newIds = new Set(v.newIds || []);
   S.settings = Object.assign(S.settings, v.settings || {}); S.mapMeta = v.mapMeta || null;
-  let data = v.data;
+  let data = validData(v.data) ? v.data : null;
   if (!data) { data = await fetchData(); if (data) await kvSet('data', data); }
   if (!data) { toast("Couldn't load the spots. Connect once to download them."); return; }
   if (S.mapMeta && !(await tileReadable('0/0/0'))) { await forgetMap(); S.settings.welcomed = false; }
@@ -826,8 +842,15 @@ async function boot() {
   }
   S.lastCheck = Date.now();
   $('#preview-note').hidden = !inFrame;
-  if (v.data) checkForUpdate(false);
-  if (!inFrame && 'serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if (data === v.data) checkForUpdate(false);
+  if (!inFrame && 'serviceWorker' in navigator && location.protocol.startsWith('http')) {
+    let hadController = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController) { hadController = true; return; }   // first install is not an update
+      toast('App updated.', 'Reload', () => location.reload());
+    });
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
 }
 boot();
 })();
